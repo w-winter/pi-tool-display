@@ -16,6 +16,7 @@ import { DEFAULT_TOOL_DISPLAY_CONFIG, type DiffIndicatorMode, type ToolDisplayCo
 
 interface DiffTheme {
 	fg(color: string, text: string): string;
+	bg?(color: string, text: string): string;
 	bold?(text: string): string;
 	getFgAnsi?(color: string): string;
 	getBgAnsi?(color: string): string;
@@ -92,6 +93,7 @@ interface DiffRenderOptions {
 	filePath?: string;
 	previousContent?: string;
 	fileExistedBeforeWrite?: boolean;
+	headerLabel?: string;
 }
 
 type CodeLineHighlighter = (line: string) => string;
@@ -1036,13 +1038,46 @@ function mixRgb(base: RgbColor, tint: RgbColor, ratio: number): RgbColor {
 	};
 }
 
+function extractThemeBackgroundAnsi(text: string): string | undefined {
+	if (!text || !text.includes("\x1b[")) {
+		return undefined;
+	}
+
+	ANSI_SGR_PATTERN.lastIndex = 0;
+	let match: RegExpExecArray | null;
+	while ((match = ANSI_SGR_PATTERN.exec(text)) !== null) {
+		const parsed = toSgrParams(match[1] ?? "");
+		for (let index = 0; index < parsed.length; index += 1) {
+			const param = parsed[index] ?? 0;
+			if ((param >= 40 && param <= 47) || (param >= 100 && param <= 107)) {
+				return `\x1b[${param}m`;
+			}
+
+			const colorSequence = readSgrColorSequence(parsed, index);
+			if (colorSequence?.[0] === 48) {
+				return `\x1b[${colorSequence.join(";")}m`;
+			}
+			if (colorSequence) {
+				index += colorSequence.length - 1;
+			}
+		}
+	}
+
+	return undefined;
+}
+
 function readThemeAnsi(theme: DiffTheme, kind: "fg" | "bg", slot: string): string | undefined {
 	try {
 		if (kind === "fg" && typeof theme.getFgAnsi === "function") {
 			return theme.getFgAnsi(slot);
 		}
-		if (kind === "bg" && typeof theme.getBgAnsi === "function") {
-			return theme.getBgAnsi(slot);
+		if (kind === "bg") {
+			if (typeof theme.getBgAnsi === "function") {
+				return theme.getBgAnsi(slot);
+			}
+			if (typeof theme.bg === "function") {
+				return extractThemeBackgroundAnsi(theme.bg(slot, " "));
+			}
 		}
 	} catch {
 		return undefined;
@@ -2031,7 +2066,7 @@ export function renderEditDiffResult(
 			}
 
 			if (mode === "summary") {
-				cachedLines = renderSummaryRows(parsed.stats, safeWidth, theme);
+				cachedLines = clampDiffLinesToWidth(renderSummaryRows(parsed.stats, safeWidth, theme), safeWidth);
 				cachedWidth = safeWidth;
 				cachedExpanded = options.expanded;
 				cachedMode = mode;
@@ -2121,8 +2156,9 @@ function renderWriteHeader(
 	wasOverwrite: boolean,
 	width: number,
 	theme: DiffTheme,
+	headerLabel?: string,
 ): string {
-	const actionLabel = wasOverwrite ? "overwritten" : "created";
+	const actionLabel = headerLabel?.trim() || (wasOverwrite ? "overwritten" : "created");
 	return stabilizeBackgroundResets(
 		truncateToWidth(theme.fg("toolOutput", `↳ ${emphasis(theme, actionLabel)}`), width),
 	);
@@ -2432,6 +2468,7 @@ export function renderWriteDiffResult(
 				options.fileExistedBeforeWrite === true,
 				safeWidth,
 				theme,
+				options.headerLabel,
 			);
 			if (overwriteGuard) {
 				cachedLines = clampDiffLinesToWidth(
