@@ -1,6 +1,6 @@
-import { getAgentDir } from "@mariozechner/pi-coding-agent";
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import {
 	BUILT_IN_TOOL_OVERRIDE_NAMES,
 	BASH_OUTPUT_MODES,
@@ -15,6 +15,7 @@ import {
 	type ToolDisplayConfig,
 	type ToolOverrideOwnership,
 } from "./types.js";
+import { toRecord } from "./tool-metadata.js";
 
 const CONFIG_DIR = join(getAgentDir(), "extensions", "pi-tool-display");
 const CONFIG_FILE = join(CONFIG_DIR, "config.json");
@@ -35,13 +36,6 @@ function clampNumber(value: unknown, min: number, max: number, fallback: number)
 
 function toBoolean(value: unknown, fallback: boolean): boolean {
 	return typeof value === "boolean" ? value : fallback;
-}
-
-function toRecord(value: unknown): Record<string, unknown> {
-	if (!value || typeof value !== "object" || Array.isArray(value)) {
-		return {};
-	}
-	return value as Record<string, unknown>;
 }
 
 function toReadOutputMode(value: unknown): ToolDisplayConfig["readOutputMode"] {
@@ -90,6 +84,30 @@ function cloneDefaultConfig(): ToolDisplayConfig {
 		...DEFAULT_TOOL_DISPLAY_CONFIG,
 		registerToolOverrides: { ...DEFAULT_TOOL_DISPLAY_CONFIG.registerToolOverrides },
 	};
+}
+
+let cachedConfigFile: string | undefined;
+let cachedConfigFingerprint: string | undefined;
+let cachedConfigResult: ConfigLoadResult | undefined;
+
+function cloneConfig(config: ToolDisplayConfig): ToolDisplayConfig {
+	return normalizeToolDisplayConfig(config);
+}
+
+function cloneLoadResult(result: ConfigLoadResult): ConfigLoadResult {
+	return {
+		...result,
+		config: cloneConfig(result.config),
+	};
+}
+
+function getConfigFingerprint(configFile: string): string {
+	try {
+		const stats = statSync(configFile);
+		return `${stats.mtimeMs}:${stats.size}`;
+	} catch {
+		return "missing";
+	}
 }
 
 function normalizeToolOverrideOwnership(
@@ -147,32 +165,46 @@ export function normalizeToolDisplayConfig(raw: unknown): ToolDisplayConfig {
 	};
 }
 
-export function loadToolDisplayConfig(): ConfigLoadResult {
-	if (!existsSync(CONFIG_FILE)) {
-		return { config: cloneDefaultConfig() };
+export function loadToolDisplayConfig(configFile = CONFIG_FILE): ConfigLoadResult {
+	const fingerprint = getConfigFingerprint(configFile);
+	if (cachedConfigResult && cachedConfigFile === configFile && cachedConfigFingerprint === fingerprint) {
+		return cloneLoadResult(cachedConfigResult);
 	}
 
-	try {
-		const rawText = readFileSync(CONFIG_FILE, "utf-8");
-		const rawConfig = JSON.parse(rawText) as unknown;
-		return { config: normalizeToolDisplayConfig(rawConfig) };
-	} catch (error) {
-		const message = error instanceof Error ? error.message : String(error);
-		return {
-			config: cloneDefaultConfig(),
-			error: `Failed to parse ${CONFIG_FILE}: ${message}`,
-		};
+	let result: ConfigLoadResult;
+	if (!existsSync(configFile)) {
+		result = { config: cloneDefaultConfig() };
+	} else {
+		try {
+			const rawText = readFileSync(configFile, "utf-8");
+			const rawConfig = JSON.parse(rawText) as unknown;
+			result = { config: normalizeToolDisplayConfig(rawConfig) };
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			result = {
+				config: cloneDefaultConfig(),
+				error: `Failed to parse ${configFile}: ${message}`,
+			};
+		}
 	}
+
+	cachedConfigFile = configFile;
+	cachedConfigFingerprint = fingerprint;
+	cachedConfigResult = cloneLoadResult(result);
+	return result;
 }
 
-export function saveToolDisplayConfig(config: ToolDisplayConfig): ConfigSaveResult {
+export function saveToolDisplayConfig(config: ToolDisplayConfig, configFile = CONFIG_FILE): ConfigSaveResult {
 	const normalized = normalizeToolDisplayConfig(config);
-	const tmpFile = `${CONFIG_FILE}.tmp`;
+	const tmpFile = `${configFile}.tmp`;
 
 	try {
-		mkdirSync(CONFIG_DIR, { recursive: true });
+		mkdirSync(dirname(configFile), { recursive: true });
 		writeFileSync(tmpFile, `${JSON.stringify(normalized, null, 2)}\n`, "utf-8");
-		renameSync(tmpFile, CONFIG_FILE);
+		renameSync(tmpFile, configFile);
+		cachedConfigFile = undefined;
+		cachedConfigFingerprint = undefined;
+		cachedConfigResult = undefined;
 		return { success: true };
 	} catch (error) {
 		try {
@@ -185,7 +217,7 @@ export function saveToolDisplayConfig(config: ToolDisplayConfig): ConfigSaveResu
 		const message = error instanceof Error ? error.message : String(error);
 		return {
 			success: false,
-			error: `Failed to save ${CONFIG_FILE}: ${message}`,
+			error: `Failed to save ${configFile}: ${message}`,
 		};
 	}
 }

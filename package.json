@@ -1,14 +1,20 @@
 {
   "name": "pi-tool-display",
-  "version": "0.3.5",
+  "version": "0.4.1",
   "description": "Compact tool call rendering, diff visualization, and output truncation extension for Pi coding agent. Hides, collapses, and truncates verbose tool output for cleaner TUI display.",
   "type": "module",
   "main": "./index.ts",
   "exports": {
-    ".": "./index.ts"
+    ".": "./index.ts",
+    "./tool-display-api-consumer": {
+      "types": "./tool-display-api-consumer.d.ts",
+      "default": "./tool-display-api-consumer.js"
+    }
   },
   "files": [
     "index.ts",
+    "tool-display-api-consumer.js",
+    "tool-display-api-consumer.d.ts",
     "src",
     "config/config.example.json",
     "README.md",
@@ -16,10 +22,11 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "npx --yes -p typescript@5.7.3 tsc -p tsconfig.json --noCheck",
-    "lint": "npm run build",
-    "test": "npx --yes tsx --test tests/*.test.ts",
-    "check": "npm run lint && npm run test"
+    "build": "tsc -p tsconfig.json",
+    "lint": "npm run typecheck",
+    "test": "tsx --test tests/*.test.ts",
+    "check": "npm run lint && npm run test",
+    "typecheck": "tsc -p tsconfig.json"
   },
   "keywords": [
     "pi-package",
@@ -62,10 +69,14 @@
     ]
   },
   "peerDependencies": {
-    "@mariozechner/pi-coding-agent": "^0.70.2",
-    "@mariozechner/pi-tui": "^0.70.2"
+    "@earendil-works/pi-coding-agent": "^0.74.0 || ^0.75.0",
+    "@earendil-works/pi-tui": "^0.74.0 || ^0.75.0"
   },
   "overrides": {
     "file-type": ">=21.3.1"
+  },
+  "devDependencies": {
+    "tsx": "4.22.3",
+    "typescript": "6.0.3"
   }
 }

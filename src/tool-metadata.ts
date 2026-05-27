@@ -3,11 +3,6 @@ export interface PromptMetadata {
 	promptGuidelines?: string[];
 }
 
-interface PromptMetadataSource {
-	promptSnippet?: string;
-	promptGuidelines?: string[];
-}
-
 const MCP_DESCRIPTION_PATTERN = /\bmcp\b/i;
 const MAX_PROMPT_SNIPPET_LENGTH = 120;
 
@@ -52,13 +47,14 @@ export function buildPromptSnippetFromDescription(description: string | undefine
 	return trimPromptSnippet(withoutSentencePunctuation || base);
 }
 
-export function extractPromptMetadata(tool: PromptMetadataSource): PromptMetadata {
+export function extractPromptMetadata(tool: unknown): PromptMetadata {
+	const source = toRecord(tool);
 	const promptSnippet =
-		typeof tool.promptSnippet === "string" && tool.promptSnippet.trim().length > 0
-			? tool.promptSnippet
+		typeof source.promptSnippet === "string" && source.promptSnippet.trim().length > 0
+			? source.promptSnippet
 			: undefined;
-	const promptGuidelines = Array.isArray(tool.promptGuidelines)
-		? tool.promptGuidelines.filter(
+	const promptGuidelines = Array.isArray(source.promptGuidelines)
+		? source.promptGuidelines.filter(
 				(guideline): guideline is string =>
 					typeof guideline === "string" && guideline.trim().length > 0,
 			)
@@ -74,11 +70,41 @@ export function extractPromptMetadata(tool: PromptMetadataSource): PromptMetadat
 }
 
 export function isMcpToolCandidate(tool: unknown): boolean {
-	const name = getTextField(tool, "name");
+	if (!tool || typeof tool !== "object") {
+		return false;
+	}
+
+	const record = tool as Record<string, unknown>;
+	const name = typeof record.name === "string" ? record.name : "";
+	const description = typeof record.description === "string" ? record.description : "";
+
 	if (name === "mcp") {
 		return true;
 	}
+	if (MCP_DESCRIPTION_PATTERN.test(description)) {
+		return true;
+	}
+	if (/^mcp[_-]/i.test(name) || /_mcp$/i.test(name)) {
+		return true;
+	}
+	if (name.includes(":")) {
+		return true;
+	}
+	if (/^ctx_/i.test(name)) {
+		return true;
+	}
 
-	const description = getTextField(tool, "description");
-	return typeof description === "string" && MCP_DESCRIPTION_PATTERN.test(description);
+	const params = record.parameters;
+	if (params && typeof params === "object") {
+		const parameterRecord = params as Record<string, unknown>;
+		if (
+			"mcpServer" in parameterRecord ||
+			"serverUrl" in parameterRecord ||
+			"server_name" in parameterRecord
+		) {
+			return true;
+		}
+	}
+
+	return false;
 }
