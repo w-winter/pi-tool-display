@@ -1,4 +1,5 @@
-import { getAgentDir, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { resolvePiAgentDir } from "./agent-dir.js";
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { logToolDisplayDebug } from "./debug-logger.js";
@@ -23,7 +24,7 @@ function hasMcpTooling(pi: ExtensionAPI): boolean {
 function hasRtkCommand(pi: ExtensionAPI): boolean {
 	try {
 		const commands = pi.getCommands();
-		return commands.some((command) => command.name === "rtk" || command.name.startsWith("rtk-"));
+		return commands.some((command) => typeof command.name === "string" && (command.name === "rtk" || command.name.startsWith("rtk-")));
 	} catch (error) {
 		logToolDisplayDebug("RTK command capability detection failed.", error);
 		return false;
@@ -59,7 +60,7 @@ function cachedPathExists(path: string): boolean {
 }
 
 function hasRtkExtensionPath(cwd: string): boolean {
-	const candidates = [join(getAgentDir(), "extensions", "pi-rtk-optimizer"), join(cwd, ".pi", "extensions", "pi-rtk-optimizer")];
+	const candidates = [join(resolvePiAgentDir(), "extensions", "pi-rtk-optimizer"), join(cwd, ".pi", "extensions", "pi-rtk-optimizer")];
 
 	return candidates.some((candidate) => cachedPathExists(candidate));
 }
@@ -78,7 +79,7 @@ export function applyCapabilityConfigGuards(
 	return {
 		...config,
 		registerToolOverrides: { ...config.registerToolOverrides },
-		mcpOutputMode: capabilities.hasMcpTooling ? config.mcpOutputMode : "hidden",
+		mcpOutputMode: config.mcpOutputMode,
 		showRtkCompactionHints: capabilities.hasRtkOptimizer ? config.showRtkCompactionHints : false,
 	};
 }
