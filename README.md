@@ -127,6 +127,8 @@ import { decorateToolForDisplay, decorateMcpToolForDisplay } from "pi-tool-displ
 | `summary` | Shows only line count (e.g., "↳ 3 lines returned") — no output displayed |
 | `preview` | Shows actual output lines using `previewLines` limit |
 
+A collapsed bash call shows its command on one row. Line breaks in the command appear as `↵`, and a command too long for the terminal is cut short with `…` so that the shell name, timeout, and running time after it stay visible. Expand tool output with `Ctrl+O` to see the full command.
+
 ## Configuration
 
 Runtime configuration is stored at:

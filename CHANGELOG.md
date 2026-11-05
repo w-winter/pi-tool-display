@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- A collapsed bash call now shows its command on one terminal row instead of wrapping it across many. Line breaks appear as `↵`. The command is cut with `…` to fit the width, and the shell name, timeout, and running time after it stay visible. Expanding tool output shows the full command.
+
 ## [0.5.0] - 2026-07-03
 
 ### Added
