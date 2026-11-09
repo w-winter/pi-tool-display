@@ -22,6 +22,8 @@ interface RegisteredToolLike {
 	name: string;
 	description: string;
 	parameters: unknown;
+	outputSchema?: unknown;
+	constrainedSampling?: unknown;
 	renderShell?: "default" | "self";
 	promptSnippet?: string;
 	promptGuidelines?: string[];
@@ -169,6 +171,32 @@ test("registerToolDisplayOverrides clones built-in parameter schemas so Pi TUI k
 			`expected '${name}' to use a cloned parameter object`,
 		);
 		assert.deepEqual(registeredTool.parameters, builtInTool.parameters);
+	}
+});
+
+test("registerToolDisplayOverrides keeps built-in output schemas and constrained sampling so codemode receives structured results", () => {
+	const { api, registeredTools } = createExtensionApiStub();
+
+	registerToolDisplayOverrides(api, () => DEFAULT_TOOL_DISPLAY_CONFIG);
+
+	const byName = new Map(registeredTools.map((tool) => [tool.name, tool]));
+	const cwd = process.cwd();
+	const builtInTools = {
+		read: createReadTool(cwd),
+		grep: createGrepTool(cwd),
+		find: createFindTool(cwd),
+		ls: createLsTool(cwd),
+		bash: createBashTool(cwd),
+		edit: createEditTool(cwd),
+		write: createWriteTool(cwd),
+	};
+	assert.ok(builtInTools.bash.outputSchema, "expected the built-in bash tool to declare an output schema");
+
+	for (const [name, builtInTool] of Object.entries(builtInTools)) {
+		const registeredTool = byName.get(name);
+		assert.ok(registeredTool, `expected '${name}' to be registered`);
+		assert.deepEqual(registeredTool.outputSchema, builtInTool.outputSchema, `${name} keeps its output schema`);
+		assert.deepEqual(registeredTool.constrainedSampling, builtInTool.constrainedSampling, `${name} keeps constrained sampling`);
 	}
 });
 

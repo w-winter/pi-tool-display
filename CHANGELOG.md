@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - A collapsed bash call now shows its command on one terminal row instead of wrapping it across many. Line breaks appear as `↵`. The command is cut with `…` to fit the width, and the shell name, timeout, and running time after it stay visible. Expanding tool output shows the full command.
 
+### Fixed
+- Overridden built-in tools keep the output schema and constrained-sampling setting of the Pi tool they replace. Codemode scripts now receive structured results from `bash` and `read`. A `bash` call returns `{ output, truncated, full_output_path, ... }` with up to 1 MiB of output, instead of the text the model sees, which Pi cuts to the last 50 KB.
+
 ## [0.5.0] - 2026-07-03
 
 ### Added

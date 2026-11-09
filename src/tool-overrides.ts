@@ -1632,11 +1632,20 @@ export function registerToolDisplayOverrides(
     registeredBuiltInToolOverrides.add(toolName);
   };
 
+  // Codemode resolves a tool call to its structuredContent only when the tool declares outputSchema.
+  function builtInToolContract(toolName: keyof BuiltInTools) {
+    return {
+      outputSchema: bootstrapTools[toolName].outputSchema,
+      constrainedSampling: bootstrapTools[toolName].constrainedSampling,
+    };
+  }
+
   function createBuiltinToolBase(toolName: keyof BuiltInTools) {
     return {
       description: bootstrapTools[toolName].description,
       ...builtInPromptMetadata[toolName],
       parameters: clonedParameters[toolName],
+      ...builtInToolContract(toolName),
       prepareArguments: getToolPrepareArguments(bootstrapTools[toolName]),
       async execute(toolCallId: string, params: Record<string, unknown>, signal: unknown, onUpdate: unknown, ctx: { cwd: string }) {
         return getBuiltInTools(ctx.cwd)[toolName].execute(
@@ -1733,6 +1742,7 @@ export function registerToolDisplayOverrides(
     description: bootstrapTools.edit.description,
     ...builtInPromptMetadata.edit,
     parameters: clonedParameters.edit,
+    ...builtInToolContract("edit"),
     renderShell: "default",
     prepareArguments: getToolPrepareArguments(bootstrapTools.edit),
     async execute(toolCallId, params, signal, onUpdate, ctx) {
@@ -1759,6 +1769,7 @@ export function registerToolDisplayOverrides(
     description: bootstrapTools.write.description,
     ...builtInPromptMetadata.write,
     parameters: clonedParameters.write,
+    ...builtInToolContract("write"),
     prepareArguments: getToolPrepareArguments(bootstrapTools.write),
     async execute(toolCallId, params, signal, onUpdate, ctx) {
       const previous = captureExistingWriteContent(ctx.cwd, params.path);
