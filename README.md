@@ -31,6 +31,7 @@ OpenCode-style tool rendering for the [Pi coding agent](https://github.com/mario
 - **Progressive collapsed diff hints** that shorten automatically on small terminal widths instead of overflowing
 - **Hashline-anchor diff gutters** that preserve `LINE#HASH` labels from anchored read/edit output when those lines are rendered in diffs
 - **Three presets**: `opencode`, `balanced`, and `verbose`
+- **Aggregate tool call layout** that folds each run's tool calls into a single summary, with live progress and a receipt of time and tokens
 - **Thinking labels** during streaming and final message rendering, with context sanitization to avoid leaking presentation labels back into future model turns
 - **Optional native user message box** with markdown-aware rendering and safer ANSI/background handling
 - **Per-tool ownership toggles** so this extension can coexist with other renderer extensions
@@ -119,6 +120,8 @@ import { decorateToolForDisplay, decorateMcpToolForDisplay } from "pi-tool-displ
 - **`balanced`**: compact summaries with line counts and match totals; bash shows line count only
 - **`verbose`**: larger previews for read/search/MCP/bash/codemode output
 
+Presets set output modes and line limits. Choosing one keeps your [aggregate layout](#aggregate-layout) settings.
+
 ### Bash Output Modes
 
 | Mode | Behavior |
@@ -163,6 +166,9 @@ A starter template is included at `config/config.example.json`.
 | `diffWordWrap` | boolean | `true` | Wrap long diff lines when needed |
 | `showTruncationHints` | boolean | `false` | Show truncation indicators for compacted output |
 | `showRtkCompactionHints` | boolean | `false` | Show RTK compaction hints when RTK metadata exists |
+| `toolCallLayout` | string | `"individual"` | `individual` gives each tool call its own row; `aggregate` folds each run's calls into one ledger (see [Aggregate layout](#aggregate-layout)) |
+| `aggregateFoldMessages` | boolean | `false` | In aggregate layout, hide assistant messages that made tool calls while the ledger is shown |
+| `aggregateReceipt` | object | all `true` | Receipt items under a finished run's ledger: `duration`, `tokens`, `cacheReads`, `localTime` |
 
 ### Tool ownership
 
@@ -273,7 +279,15 @@ Notes:
   "diffCollapsedLines": 24,
   "diffWordWrap": true,
   "showTruncationHints": false,
-  "showRtkCompactionHints": false
+  "showRtkCompactionHints": false,
+  "toolCallLayout": "aggregate",
+  "aggregateFoldMessages": false,
+  "aggregateReceipt": {
+    "duration": true,
+    "tokens": true,
+    "cacheReads": true,
+    "localTime": false
+  }
 }
 ```
 
@@ -282,6 +296,21 @@ Notes:
 Debug logging is disabled by default. Set `debug` to `true` in the extension root `config.json` only when collecting diagnostics; missing or non-`true` values are treated as `false`. When enabled, diagnostics are appended to `debug/debug.log` under a runtime-created `debug/` directory, and no debug output is written to the terminal.
 
 ## Rendering notes
+
+### Aggregate layout
+
+Set **Tool call layout** to `aggregate` in `/tool-display` to fold each run's tool calls into one summary block, called the ledger. A run is the work the agent does after one of your messages, until it stops or another message arrives. The ledger appears where the run's latest tool call would be, so it moves down as the run goes on:
+
+```text
+✓ Tools (4 calls · 2 turns) · read ×2 · bash ×2 · 1 failed
+  took 3s · tok ↑2.6k ↓4.9k · cache read 5k · at 2026-12-04 16:16:58
+```
+
+The first line counts the run's tool calls and the assistant turns that made them, then each tool, then any failed calls and any calls cancelled because the run stopped first. While the run is in progress, the mark is `●` and the second line shows the current call and how long it has been running. Once the run finishes, the second line becomes a receipt with the run's duration, tokens in and out, cache reads, and the local time it finished. Tokens in counts fresh input, including tokens written to the prompt cache. Each receipt item has its own **Run receipt** setting. With all four off, a finished ledger takes one line.
+
+The ledger covers every top-level tool call, including MCP tools, native codemode, and tools from other extensions. Calls that a codemode script makes stay inside the script's row. Press `Ctrl+O` to show each call as the individual layout draws it collapsed, in place among the assistant's messages. For full tool output, switch back to the individual layout and press `Ctrl+O` there.
+
+The assistant's messages between tool calls stay visible. Turn on **Fold in-between messages** to hide each assistant message that made tool calls, thinking label included, while the ledger is shown, so a finished run shows only its ledger and final answer. Layout changes apply to the whole transcript as soon as you make them.
 
 ### Native codemode
 
@@ -359,6 +388,8 @@ pi-tool-display/
 ├── index.ts                         # Extension entrypoint for Pi auto-discovery
 ├── src/
 │   ├── index.ts                     # Bootstrap and extension registration
+│   ├── aggregate-display.ts         # Aggregate layout: ledger rendering and patches to Pi's transcript rows
+│   ├── aggregate-runs.ts            # Groups top-level tool calls into runs from live events and session history
 │   ├── capabilities.ts              # MCP/RTK capability detection
 │   ├── config-modal.ts              # /tool-display settings UI and command handling
 │   ├── config-store.ts              # Config load/save and normalization
@@ -395,7 +426,10 @@ pi-tool-display/
     ├── reload-behavior.test.ts      # Reload-safe cleanup and re-registration tests
     ├── tool-overrides-config.test.ts    # Tool override config tests
     ├── tool-overrides-registration.test.ts # Tool override registration tests
-    └── tool-ui-utils.test.ts        # Utility tests for user message and diff helpers
+    ├── tool-ui-utils.test.ts        # Utility tests for user message and diff helpers
+    └── e2e/
+        ├── aggregate-layout.e2e.sh  # Drives Pi in tmux and checks the aggregate layout on screen
+        └── faux-run.ts              # Scripted model used by the end-to-end check
 ```
 
 ## Development
@@ -409,6 +443,9 @@ npm run test
 
 # Full verification
 npm run check
+
+# End-to-end check of the aggregate layout (needs pi and tmux; saves screens to the given directory)
+tests/e2e/aggregate-layout.e2e.sh /tmp/ptd-aggregate-screens
 ```
 
 ## Related Pi Extensions

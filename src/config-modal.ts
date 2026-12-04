@@ -10,7 +10,7 @@ import {
 } from "./presets.js";
 import { shortenPath } from "./render-utils.js";
 import type { InspectorSettingItem } from "./settings-inspector-modal.js";
-import { type ToolDisplayConfig } from "./types.js";
+import { type AggregateReceiptConfig, type ToolDisplayConfig } from "./types.js";
 
 interface ToolDisplayConfigController {
 	getConfig(): ToolDisplayConfig;
@@ -28,6 +28,12 @@ interface ModalOverlayOptions {
 const PREVIEW_LINE_VALUES = ["4", "8", "12", "20", "40"] as const;
 const BASH_PREVIEW_LINE_VALUES = ["0", "5", "10", "20", "40"] as const;
 const PRESET_COMMAND_HINT = TOOL_DISPLAY_PRESETS.join("|");
+const RECEIPT_ITEMS: readonly { key: keyof AggregateReceiptConfig; label: string; example: string }[] = [
+	{ key: "duration", label: "duration", example: "took 1m 4s" },
+	{ key: "tokens", label: "tokens", example: "tok ↑6.8k ↓2.2k" },
+	{ key: "cacheReads", label: "cache reads", example: "cache read 1.4M" },
+	{ key: "localTime", label: "local time", example: "at 2026-08-16 19:23:25" },
+];
 
 function toOnOff(value: boolean): string {
 	return value ? "on" : "off";
@@ -42,6 +48,7 @@ function summarizeConfig(config: ToolDisplayConfig, capabilities: ToolDisplayCap
 	const preset = detectToolDisplayPreset(config);
 	const parts = [
 		`preset=${preset}`,
+		`layout=${config.toolCallLayout}`,
 		`owners={${toolOwnershipSummary(config)}}`,
 		`userBox=${toOnOff(config.enableNativeUserMessageBox)}`,
 		`read=${config.readOutputMode}`,
@@ -182,6 +189,62 @@ function buildInspectorSettings(
 			inspectorPath: configPath,
 			searchTerms: ["codemode", "script", "calls", "trace", "summary", "preview"],
 		},
+		{
+			id: "toolCallLayout",
+			label: "Tool call layout",
+			currentValue: config.toolCallLayout,
+			values: ["individual", "aggregate"],
+			inspectorTitle: "Tool Call Layout",
+			inspectorSummary: [
+				"Controls whether each tool call keeps its own row or each run's calls fold into one ledger.",
+				"A run is the work the agent does after one of your messages. Its ledger appears at the run's latest call and counts calls, turns, and each tool.",
+			],
+			inspectorOptions: [
+				"individual: one row per tool call",
+				"aggregate: one ledger per run; Ctrl+O shows each call as its collapsed row",
+			],
+			inspectorAdvanced: [
+				"While a run is in progress, the ledger shows the current call and how long it has been running.",
+				"Switch back to individual to see full tool output with Ctrl+O.",
+				"Selections are saved automatically and apply immediately.",
+			],
+			inspectorPath: configPath,
+			searchTerms: ["aggregate", "individual", "layout", "ledger", "run", "group"],
+		},
+		{
+			id: "aggregateFoldMessages",
+			label: "Fold in-between messages",
+			currentValue: toOnOff(config.aggregateFoldMessages),
+			values: ["on", "off"],
+			inspectorTitle: "Fold In-Between Messages",
+			inspectorSummary: [
+				"In aggregate layout, hides the assistant messages that made tool calls, including their thinking labels, so each run shrinks to its ledger and final answer.",
+				"Ctrl+O shows them again in place.",
+			],
+			inspectorOptions: [
+				"on: hide assistant messages that made tool calls while tool output is collapsed",
+				"off: show every assistant message",
+			],
+			inspectorAdvanced: ["Has no effect in individual layout."],
+			inspectorPath: configPath,
+			searchTerms: ["aggregate", "fold", "narration", "assistant", "messages", "thinking"],
+		},
+		...RECEIPT_ITEMS.map(
+			({ key, label, example }): InspectorSettingItem => ({
+				id: `aggregateReceipt.${key}`,
+				label: `Run receipt: ${label}`,
+				currentValue: toOnOff(config.aggregateReceipt[key]),
+				values: ["on", "off"],
+				inspectorTitle: `Run Receipt: ${label}`,
+				inspectorSummary: [
+					`In aggregate layout, shows the run's ${label} on the receipt line under a finished run's ledger, for example "${example}".`,
+				],
+				inspectorOptions: [`on: show ${label}`, `off: hide ${label}`],
+				inspectorAdvanced: ["With every receipt item off, a finished run's ledger is a single line."],
+				inspectorPath: configPath,
+				searchTerms: ["aggregate", "receipt", "run", label],
+			}),
+		),
 	];
 
 	if (capabilities.hasMcpTooling) {
@@ -337,16 +400,36 @@ function buildInspectorSettings(
 	return items;
 }
 
-function applyPreset(preset: ToolDisplayPreset): ToolDisplayConfig {
-	return getToolDisplayPresetConfig(preset);
+/** Presets set output verbosity; the tool call layout settings stay as they are. */
+function applyPreset(preset: ToolDisplayPreset, current: ToolDisplayConfig): ToolDisplayConfig {
+	return {
+		...getToolDisplayPresetConfig(preset),
+		toolCallLayout: current.toolCallLayout,
+		aggregateFoldMessages: current.aggregateFoldMessages,
+		aggregateReceipt: { ...current.aggregateReceipt },
+	};
 }
 
 function applySetting(config: ToolDisplayConfig, id: string, value: string): ToolDisplayConfig {
+	const receiptItem = RECEIPT_ITEMS.find(({ key }) => id === `aggregateReceipt.${key}`);
+	if (receiptItem) {
+		return {
+			...config,
+			aggregateReceipt: { ...config.aggregateReceipt, [receiptItem.key]: value === "on" },
+		};
+	}
 	switch (id) {
 		case "preset": {
 			const parsed = parseToolDisplayPreset(value);
-			return parsed ? applyPreset(parsed) : config;
+			return parsed ? applyPreset(parsed, config) : config;
 		}
+		case "toolCallLayout":
+			return normalizeToolDisplayConfig({ ...config, toolCallLayout: value });
+		case "aggregateFoldMessages":
+			return {
+				...config,
+				aggregateFoldMessages: value === "on",
+			};
 		case "enableNativeUserMessageBox":
 			return {
 				...config,
@@ -503,7 +586,7 @@ export function handleToolDisplayArgs(args: string, ctx: ExtensionCommandContext
 			return true;
 		}
 
-		controller.setConfig(getToolDisplayPresetConfig(preset), ctx);
+		controller.setConfig(applyPreset(preset, controller.getConfig()), ctx);
 		ctx.ui.notify(`Tool display preset set to ${preset}.`, "info");
 		return true;
 	}

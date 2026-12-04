@@ -106,7 +106,7 @@ function stopSpinner(toolCallId: string | undefined, state: BashSpinnerState | u
 	}
 }
 
-function formatElapsed(elapsedMs: number): string {
+export function formatElapsed(elapsedMs: number): string {
 	const totalSeconds = Math.max(0, Math.floor(elapsedMs / 1000));
 	if (totalSeconds < 60) {
 		return `${totalSeconds}s`;

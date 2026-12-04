@@ -15,6 +15,7 @@ import {
 	MCP_OUTPUT_MODES,
 	READ_OUTPUT_MODES,
 	SEARCH_OUTPUT_MODES,
+	TOOL_CALL_LAYOUTS,
 	type ToolDisplayConfig,
 	type ToolOverrideOwnership,
 } from "./types.js";
@@ -98,6 +99,7 @@ function cloneDefaultConfig(): ToolDisplayConfig {
 		...DEFAULT_TOOL_DISPLAY_CONFIG,
 		registerToolOverrides: { ...DEFAULT_TOOL_DISPLAY_CONFIG.registerToolOverrides },
 		customToolOverrides: cloneCustomToolOverrides(DEFAULT_TOOL_DISPLAY_CONFIG.customToolOverrides),
+		aggregateReceipt: { ...DEFAULT_TOOL_DISPLAY_CONFIG.aggregateReceipt },
 	};
 }
 
@@ -201,12 +203,20 @@ function normalizeCustomToolOverrides(rawOverrides: unknown): Record<string, Cus
 }
 
 export function normalizeToolDisplayConfig(raw: unknown): ToolDisplayConfig {
-	const { codemodeOutputMode = DEFAULT_TOOL_DISPLAY_CONFIG.codemodeOutputMode } = toRecord(raw);
+	const {
+		codemodeOutputMode = DEFAULT_TOOL_DISPLAY_CONFIG.codemodeOutputMode,
+		toolCallLayout = DEFAULT_TOOL_DISPLAY_CONFIG.toolCallLayout,
+	} = toRecord(raw);
 	if (codemodeOutputMode !== "summary" && codemodeOutputMode !== "calls" && codemodeOutputMode !== "preview") {
 		throw new Error('codemodeOutputMode must be "summary", "calls", or "preview"');
 	}
+	if (toolCallLayout !== "individual" && toolCallLayout !== "aggregate") {
+		throw new Error(`toolCallLayout must be one of: ${TOOL_CALL_LAYOUTS.join(", ")}`);
+	}
 	const source =
 		typeof raw === "object" && raw !== null ? (raw as LegacyToolDisplayConfigSource) : ({} as LegacyToolDisplayConfigSource);
+	const receipt = toRecord(source.aggregateReceipt);
+	const receiptDefaults = DEFAULT_TOOL_DISPLAY_CONFIG.aggregateReceipt;
 
 	return {
 		enabled: toBoolean(source.enabled, DEFAULT_TOOL_DISPLAY_CONFIG.enabled),
@@ -242,6 +252,14 @@ export function normalizeToolDisplayConfig(raw: unknown): ToolDisplayConfig {
 			source.showRtkCompactionHints,
 			DEFAULT_TOOL_DISPLAY_CONFIG.showRtkCompactionHints,
 		),
+		toolCallLayout,
+		aggregateFoldMessages: toBoolean(source.aggregateFoldMessages, DEFAULT_TOOL_DISPLAY_CONFIG.aggregateFoldMessages),
+		aggregateReceipt: {
+			duration: toBoolean(receipt.duration, receiptDefaults.duration),
+			tokens: toBoolean(receipt.tokens, receiptDefaults.tokens),
+			cacheReads: toBoolean(receipt.cacheReads, receiptDefaults.cacheReads),
+			localTime: toBoolean(receipt.localTime, receiptDefaults.localTime),
+		},
 	};
 }
 
