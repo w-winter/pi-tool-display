@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Text } from "@earendil-works/pi-tui";
+import { Text, visibleWidth } from "@earendil-works/pi-tui";
 import { renderBashCall } from "../src/bash-display.ts";
 
 // ─── Test Helpers ────────────────────────────────────────────────────────────
@@ -15,6 +15,7 @@ interface BashCallRenderTheme {
 interface BashCallRenderContextLike {
 	executionStarted: boolean;
 	isPartial: boolean;
+	expanded: boolean;
 	invalidate(): void;
 	lastComponent?: unknown;
 	state?: unknown;
@@ -41,9 +42,14 @@ function makeContext(overrides: Partial<BashCallRenderContextLike> = {}): BashCa
 	return {
 		executionStarted: false,
 		isPartial: false,
+		expanded: false,
 		invalidate: () => {},
 		...overrides,
 	};
+}
+
+function stripAnsi(text: string): string {
+	return text.replace(/\x1b\[[0-9;]*m/g, "");
 }
 
 function renderedText(component: Text): string {
@@ -109,25 +115,41 @@ test("renderBashCall displays short command", () => {
 	assert.equal(renderedText(text), "$ npm test");
 });
 
-test("renderBashCall handles very long commands without crashing", () => {
-	// Text wraps at render width (120), extremely long commands wrap to multiple lines
-	const longCmd = "node " + "a".repeat(200);
-	const text = renderBashCall({ command: longCmd }, createPassThroughTheme(), makeContext());
-	const output = renderedText(text);
-	// Command prefix should still appear (the "$ " prefix is always present)
-	assert.ok(output.includes("$"), "dollar sign should appear");
-	assert.ok(output.includes("node"), "command text should appear");
-	// The rendered output should contain the command text
-	assert.ok(output.length > 10, "output should have content");
+// ─── Collapsed and Expanded Commands ─────────────────────────────────────────
+
+test("renderBashCall keeps a long command on one row while collapsed", () => {
+	const row = renderBashCall({ command: `node ${"a".repeat(200)}` }, createPassThroughTheme(), makeContext());
+	const lines = row.render(80);
+	assert.equal(lines.length, 1);
+	assert.ok(visibleWidth(lines[0]) <= 80);
+	assert.match(stripAnsi(lines[0]).trimEnd(), /^\$ node a+…$/);
 });
 
-test("renderBashCall displays multiline command", () => {
-	const text = renderBashCall(
-		{ command: "echo hello\necho world" },
+test("renderBashCall shows a collapsed command's line breaks as ↵", () => {
+	const row = renderBashCall({ command: "cat <<EOF\n  hello\nEOF" }, createPassThroughTheme(), makeContext());
+	assert.equal(renderedText(row), "$ cat <<EOF ↵ hello ↵ EOF");
+});
+
+test("renderBashCall keeps the elapsed time on a collapsed running call", () => {
+	const { text, stop } = createSpinningBashCall({ command: `node ${"a".repeat(200)}` }, {});
+	try {
+		const lines = text.render(60);
+		assert.equal(lines.length, 1);
+		assert.match(stripAnsi(lines[0]).trimEnd(), /^⠋ \$ node a+… · 0s$/);
+	} finally {
+		stop();
+	}
+});
+
+test("renderBashCall shows the full command once expanded", () => {
+	const command = "echo hello\necho world";
+	const collapsed = renderBashCall({ command }, createPassThroughTheme(), makeContext());
+	const expanded = renderBashCall(
+		{ command },
 		createPassThroughTheme(),
-		makeContext(),
+		makeContext({ expanded: true, lastComponent: collapsed }),
 	);
-	assert.ok(renderedText(text).includes("echo hello\necho world"));
+	assert.equal(renderedText(expanded), "$ echo hello\necho world");
 });
 
 test("renderBashCall appends timeout suffix when timeout is provided", () => {

@@ -6,6 +6,7 @@ export const CUSTOM_TOOL_OUTPUT_MODES = ["hidden", "summary", "preview"] as cons
 export const BASH_OUTPUT_MODES = ["opencode", "summary", "preview"] as const;
 export const DIFF_VIEW_MODES = ["auto", "split", "unified"] as const;
 export const DIFF_INDICATOR_MODES = ["bars", "classic", "none"] as const;
+export const TOOL_CALL_LAYOUTS = ["individual", "aggregate"] as const;
 
 export type ReadOutputMode = (typeof READ_OUTPUT_MODES)[number];
 export type SearchOutputMode = (typeof SEARCH_OUTPUT_MODES)[number];
@@ -15,6 +16,15 @@ export type CustomToolOutputMode = (typeof CUSTOM_TOOL_OUTPUT_MODES)[number];
 export type BashOutputMode = (typeof BASH_OUTPUT_MODES)[number];
 export type DiffViewMode = (typeof DIFF_VIEW_MODES)[number];
 export type DiffIndicatorMode = (typeof DIFF_INDICATOR_MODES)[number];
+export type ToolCallLayout = (typeof TOOL_CALL_LAYOUTS)[number];
+
+/** Items shown on an aggregate run's receipt line once the run settles. */
+export interface AggregateReceiptConfig {
+	duration: boolean;
+	tokens: boolean;
+	cacheReads: boolean;
+	localTime: boolean;
+}
 
 export const BUILT_IN_TOOL_OVERRIDE_NAMES = [
 	"read",
@@ -52,6 +62,7 @@ export interface ToolDisplayConfig {
 	readOutputMode: ReadOutputMode;
 	searchOutputMode: SearchOutputMode;
 	mcpOutputMode: McpOutputMode;
+	codemodeOutputMode: "summary" | "calls" | "preview";
 	previewLines: number;
 	expandedPreviewMaxLines: number;
 	bashOutputMode: BashOutputMode;
@@ -63,6 +74,11 @@ export interface ToolDisplayConfig {
 	diffWordWrap: boolean;
 	showTruncationHints: boolean;
 	showRtkCompactionHints: boolean;
+	/** `aggregate` folds each run's top-level tool calls into one ledger row at the run's latest call. */
+	toolCallLayout: ToolCallLayout;
+	/** In aggregate layout, hide assistant messages that made tool calls while tool output is collapsed. */
+	aggregateFoldMessages: boolean;
+	aggregateReceipt: AggregateReceiptConfig;
 }
 
 export const DEFAULT_TOOL_DISPLAY_CONFIG: ToolDisplayConfig = {
@@ -81,6 +97,7 @@ export const DEFAULT_TOOL_DISPLAY_CONFIG: ToolDisplayConfig = {
 	readOutputMode: "hidden",
 	searchOutputMode: "hidden",
 	mcpOutputMode: "hidden",
+	codemodeOutputMode: "calls",
 	previewLines: 8,
 	expandedPreviewMaxLines: 4000,
 	bashOutputMode: "opencode",
@@ -92,6 +109,14 @@ export const DEFAULT_TOOL_DISPLAY_CONFIG: ToolDisplayConfig = {
 	diffWordWrap: true,
 	showTruncationHints: false,
 	showRtkCompactionHints: false,
+	toolCallLayout: "individual",
+	aggregateFoldMessages: false,
+	aggregateReceipt: {
+		duration: true,
+		tokens: true,
+		cacheReads: true,
+		localTime: true,
+	},
 };
 
 export interface ConfigLoadResult {

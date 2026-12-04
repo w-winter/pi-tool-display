@@ -1,10 +1,14 @@
-import { Text } from "@earendil-works/pi-tui";
+import { Text, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { registerCleanup, registerTimer } from "./disposable.js";
 
 const BASH_SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
 const BASH_SPINNER_INTERVAL_MS = 200;
 const BASH_SPINNER_STATE_KEY = "__piToolDisplayBashSpinner";
 const BASH_SPINNER_TOOL_CALL_ID_KEY = "__piToolDisplayBashSpinnerToolCallId";
+/** Stands in for a line break when a collapsed command is drawn on one row. */
+const COLLAPSED_LINE_BREAK = " ↵ ";
+/** pi-tui's `Text` draws a tab as three spaces; a collapsed row swaps tabs the same way so its measured width is right. */
+const TAB_AS_SPACES = "   ";
 
 interface BashCallArgs {
 	command?: string;
@@ -32,6 +36,7 @@ interface BashSpinnerStateCarrier {
 interface BashCallRenderContextLike {
 	executionStarted: boolean;
 	isPartial: boolean;
+	expanded: boolean;
 	invalidate?: () => void;
 	lastComponent?: unknown;
 	state?: unknown;
@@ -101,7 +106,7 @@ function stopSpinner(toolCallId: string | undefined, state: BashSpinnerState | u
 	}
 }
 
-function formatElapsed(elapsedMs: number): string {
+export function formatElapsed(elapsedMs: number): string {
 	const totalSeconds = Math.max(0, Math.floor(elapsedMs / 1000));
 	if (totalSeconds < 60) {
 		return `${totalSeconds}s`;
@@ -136,13 +141,66 @@ function buildCommandDisplay(args: BashCallArgs): string {
 	return prefix ? `${prefix} ${command}` : command;
 }
 
-function buildBashCallText(
+/** A styled bash call row, split where a collapsed row cuts the command. */
+interface BashCallParts {
+	/** Spinner frame and `$`. */
+	head: string;
+	/** The command as written, line breaks intact. */
+	command: string;
+	/** The command's lines joined onto one row. */
+	commandRow: string;
+	/** Shell, timeout and elapsed-time suffixes. */
+	tail: string;
+}
+
+/**
+ * The bash call row. Expanded, the full command wraps like any text. Collapsed,
+ * it takes exactly one terminal row: line breaks show as `↵` and the command is
+ * cut to the width left after the head and tail, so the spinner, timeout and
+ * elapsed time stay visible.
+ */
+class BashCallRow extends Text {
+	private parts: BashCallParts = { head: "", command: "", commandRow: "", tail: "" };
+	private expanded = false;
+
+	constructor() {
+		super("", 0, 0);
+	}
+
+	setParts(parts: BashCallParts): void {
+		this.parts = parts;
+		this.setText(`${parts.head}${parts.command}${parts.tail}`);
+	}
+
+	setExpanded(expanded: boolean): void {
+		this.expanded = expanded;
+	}
+
+	override render(width: number): string[] {
+		if (this.expanded) {
+			return super.render(width);
+		}
+		const { head, commandRow, tail } = this.parts;
+		// At least one cell of command; on a row too narrow for head and tail, the outer cut takes the tail.
+		const commandWidth = Math.max(1, width - visibleWidth(head) - visibleWidth(tail));
+		const row = `${head}${truncateToWidth(commandRow, commandWidth, "…")}${tail}`;
+		return [truncateToWidth(row, width, "…", true)];
+	}
+}
+
+function buildBashCallParts(
 	args: BashCallArgs,
 	theme: BashCallRenderTheme,
 	spinnerFrame?: string,
 	elapsedMs?: number,
-): string {
+): BashCallParts {
 	const commandDisplay = buildCommandDisplay(args);
+	const commandRow = commandDisplay
+		.trim()
+		.replace(/\t/g, TAB_AS_SPACES)
+		.split(/\s*\n\s*/)
+		.map((line) => theme.fg("accent", line))
+		.join(theme.fg("muted", COLLAPSED_LINE_BREAK));
 	const shellSuffix =
 		typeof args.shellPath === "string" &&
 		args.shellPath.trim().length > 0 &&
@@ -158,7 +216,12 @@ function buildBashCallText(
 			? theme.fg("muted", ` · ${formatElapsed(elapsedMs)}`)
 			: "";
 
-	return `${spinnerPrefix}${theme.fg("toolTitle", theme.bold("$"))} ${theme.fg("accent", commandDisplay)}${shellSuffix}${timeoutSuffix}${elapsedSuffix}`;
+	return {
+		head: `${spinnerPrefix}${theme.fg("toolTitle", theme.bold("$"))} `,
+		command: theme.fg("accent", commandDisplay),
+		commandRow,
+		tail: `${shellSuffix}${timeoutSuffix}${elapsedSuffix}`,
+	};
 }
 
 export function renderBashCall(
@@ -166,7 +229,8 @@ export function renderBashCall(
 	theme: BashCallRenderTheme,
 	context: BashCallRenderContextLike,
 ): Text {
-	const text = context.lastComponent instanceof Text ? context.lastComponent : new Text("", 0, 0);
+	const row = context.lastComponent instanceof BashCallRow ? context.lastComponent : new BashCallRow();
+	row.setExpanded(context.expanded);
 	const carrier = toStateCarrier(context.state);
 	const toolCallId = getToolCallId(context);
 	const spinnerState = getOrCreateSpinnerState(toolCallId, carrier);
@@ -174,8 +238,8 @@ export function renderBashCall(
 
 	if (!shouldSpin) {
 		stopSpinner(toolCallId, spinnerState);
-		text.setText(buildBashCallText(args, theme));
-		return text;
+		row.setParts(buildBashCallParts(args, theme));
+		return row;
 	}
 
 	if (spinnerState) {
@@ -183,8 +247,8 @@ export function renderBashCall(
 		if (!spinnerState.timer && typeof context.invalidate === "function") {
 			const timer = setInterval(() => {
 				spinnerState.frameIndex = (spinnerState.frameIndex + 1) % BASH_SPINNER_FRAMES.length;
-				text.setText(
-					buildBashCallText(
+				row.setParts(
+					buildBashCallParts(
 						args,
 						theme,
 						BASH_SPINNER_FRAMES[spinnerState.frameIndex],
@@ -207,6 +271,6 @@ export function renderBashCall(
 	const elapsedMs = spinnerState?.startedAt !== undefined
 		? Date.now() - spinnerState.startedAt
 		: undefined;
-	text.setText(buildBashCallText(args, theme, spinnerFrame, elapsedMs));
-	return text;
+	row.setParts(buildBashCallParts(args, theme, spinnerFrame, elapsedMs));
+	return row;
 }

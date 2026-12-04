@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- An aggregate tool call layout folds the top-level tool calls of each run into one ledger at the run's latest call. A run is the agent's work after one of your messages. The ledger counts calls, turns, each tool, failures, and cancellations. While the run is in progress it shows the current call and its running time; once the run finishes it shows a receipt with duration, tokens, cache reads, and local time, each of which can be turned off. `Ctrl+O` shows each call as its collapsed individual row. An optional setting hides the assistant messages that made tool calls while the ledger is shown. Set `toolCallLayout` to `aggregate` in `/tool-display`; the change applies to the open transcript immediately, and choosing a preset keeps it.
+
+### Changed
+- A collapsed bash call now shows its command on one terminal row instead of wrapping it across many. Line breaks appear as `↵`. The command is cut with `…` to fit the width, and the shell name, timeout, and running time after it stay visible. Expanding tool output shows the full command.
+
+### Fixed
+- Overridden built-in tools keep the output schema and constrained-sampling setting of the Pi tool they replace. Codemode scripts now receive structured results from `bash` and `read`. A `bash` call returns `{ output, truncated, full_output_path, ... }` with up to 1 MiB of output, instead of the text the model sees, which Pi cuts to the last 50 KB.
+
 ## [0.5.0] - 2026-07-03
 
 ### Added

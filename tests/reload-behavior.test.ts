@@ -1165,6 +1165,11 @@ test("14: extension re-initialization does not leave stale modal references", ()
 
 test("lifecycle: full session lifecycle (init→reload→invoke handlers) does not throw", async () => {
   const { api, capturedHandlers } = createApiStub();
+  const sessionContext = {
+    ui: { theme: {}, notify: () => {} },
+    sessionManager: { getBranch: () => [] },
+    isIdle: () => true,
+  };
 
   // First init
   toolDisplayExtension(api);
@@ -1174,7 +1179,7 @@ test("lifecycle: full session lifecycle (init→reload→invoke handlers) does n
     if (event === "message_update" || event === "message_end" || event === "context") {
       continue; // These need specific event shapes; tested separately
     }
-    const result = handler({}, { ui: { theme: {}, notify: () => {} } });
+    const result = handler({}, sessionContext);
     if (result instanceof Promise) {
       await assert.doesNotReject(
         () => result,
@@ -1191,7 +1196,7 @@ test("lifecycle: full session lifecycle (init→reload→invoke handlers) does n
     if (event === "message_update" || event === "message_end" || event === "context") {
       continue;
     }
-    const result = handler({}, { ui: { theme: {}, notify: () => {} } });
+    const result = handler({}, sessionContext);
     if (result instanceof Promise) {
       await assert.doesNotReject(
         () => result,
