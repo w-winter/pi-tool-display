@@ -2,7 +2,6 @@
 
 # pi-tool-display
 
-[![npm version](https://img.shields.io/npm/v/pi-tool-display?style=for-the-badge)](https://www.npmjs.com/package/pi-tool-display)
 [![License](https://img.shields.io/github/license/MasuRii/pi-tool-display?style=for-the-badge)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Linux%20%7C%20Windows-blue?style=for-the-badge)]()
 
@@ -20,6 +19,8 @@ OpenCode-style tool rendering for the [Pi coding agent](https://github.com/mario
 <img width="1919" height="550" alt="image" src="https://github.com/user-attachments/assets/1d3f0b38-a5b5-47fc-b54b-8b55cc2bfaf1" />
 
 </div>
+
+This is a fork of [MasuRii/pi-tool-display](https://github.com/MasuRii/pi-tool-display) that adds compact native codemode rendering, bash commands shown on one row, structured `bash` and `read` results for codemode scripts, and an [aggregate tool call layout](#aggregate-layout). The fork isn't published to npm, so install it from this repository. Remove `npm:pi-tool-display` first, because both register the same tools.
 
 ## Features
 
@@ -52,16 +53,10 @@ Place this folder in one of Pi's auto-discovery locations:
 .pi/extensions/pi-tool-display
 ```
 
-### npm package
-
-```bash
-pi install npm:pi-tool-display
-```
-
 ### Git repository
 
 ```bash
-pi install git:github.com/MasuRii/pi-tool-display
+pi install git:github.com/w-winter/pi-tool-display
 ```
 
 ## Usage
