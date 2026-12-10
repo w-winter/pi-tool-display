@@ -11,7 +11,7 @@ import { formatElapsed } from "./bash-display.js";
 import { registerCleanup } from "./disposable.js";
 import { pluralize, shortenPath } from "./render-utils.js";
 import { getTextField } from "./tool-metadata.js";
-import type { AggregateReceiptConfig, ToolCallLayout, ToolDisplayConfig } from "./types.js";
+import type { AggregateReceiptConfig, ToolDisplayConfig } from "./types.js";
 
 type AggregateConfig = Pick<ToolDisplayConfig, "toolCallLayout" | "aggregateFoldMessages" | "aggregateReceipt">;
 type LedgerTheme = Pick<Theme, "fg" | "bg" | "bold">;
@@ -26,10 +26,8 @@ interface SessionContext {
 /** The ToolExecutionComponent members this module reads or wraps. Most are private in Pi's typings. */
 interface ToolRow {
 	toolCallId: string;
-	expanded: boolean;
 	outputPad: number;
 	render(width: number): readonly string[];
-	setExpanded(expanded: boolean): void;
 }
 
 interface AssistantRow {
@@ -43,7 +41,7 @@ const PATH_KEYS: ReadonlySet<string> = new Set(["path", "file_path"]);
 
 /**
  * In aggregate layout, draw each run's top-level tool calls as one ledger at the run's latest call
- * and hide the other rows. Ctrl+O shows every call as its collapsed individual row instead. Optionally
+ * and hide the other rows. Ctrl+O shows every row as the individual layout does instead. Optionally
  * hides assistant messages that made tool calls while the ledger is shown.
  */
 export function registerAggregateDisplay(
@@ -52,36 +50,20 @@ export function registerAggregateDisplay(
 ): void {
 	// ponytail: wraps private TUI rows until Pi lets extensions group transcript rows.
 	const rawToolPrototype: unknown = ToolExecutionComponent.prototype;
-	// SAFETY: Pi's ToolExecutionComponent stores these fields on each instance and defines both methods.
+	// SAFETY: Pi's ToolExecutionComponent stores these fields on each instance and defines render.
 	const toolPrototype = rawToolPrototype as ToolRow;
 	const rawAssistantPrototype: unknown = AssistantMessageComponent.prototype;
 	// SAFETY: Pi's AssistantMessageComponent updates hasToolCalls whenever its message content changes.
 	const assistantPrototype = rawAssistantPrototype as AssistantRow;
 	const originalRender = toolPrototype.render;
-	const originalSetExpanded = toolPrototype.setExpanded;
 	const originalAssistantRender = assistantPrototype.render;
 	const ledger = new RunLedger();
-	const syncedLayout = new WeakMap<ToolRow, ToolCallLayout>();
 	let ui: SessionUi | undefined;
-
-	const setExpanded: ToolRow["setExpanded"] = function (expanded) {
-		const layout = getConfig().toolCallLayout;
-		syncedLayout.set(this, layout);
-		// Ctrl+O in aggregate layout switches between the ledger and collapsed rows, never full output.
-		originalSetExpanded.call(this, layout === "individual" && expanded);
-	};
 
 	const render: ToolRow["render"] = function (width) {
 		if (!ui) return originalRender.call(this, width);
 		const config = getConfig();
-		const expandedView = ui.getToolsExpanded();
-		if (syncedLayout.get(this) !== config.toolCallLayout) {
-			// The layout changed after Pi last set this row's expansion.
-			syncedLayout.set(this, config.toolCallLayout);
-			const expanded = config.toolCallLayout === "individual" && expandedView;
-			if (this.expanded !== expanded) originalSetExpanded.call(this, expanded);
-		}
-		if (config.toolCallLayout === "individual" || expandedView) return originalRender.call(this, width);
+		if (config.toolCallLayout === "individual" || ui.getToolsExpanded()) return originalRender.call(this, width);
 		const placement = ledger.placementOf(this.toolCallId);
 		switch (placement.kind) {
 			case "outside":
@@ -104,13 +86,11 @@ export function registerAggregateDisplay(
 		return folded ? NO_LINES : originalAssistantRender.call(this, width);
 	};
 
-	toolPrototype.setExpanded = setExpanded;
 	toolPrototype.render = render;
 	assistantPrototype.render = assistantRender;
 
 	const restore = (): void => {
 		ui = undefined;
-		if (toolPrototype.setExpanded === setExpanded) toolPrototype.setExpanded = originalSetExpanded;
 		if (toolPrototype.render === render) toolPrototype.render = originalRender;
 		if (assistantPrototype.render === assistantRender) assistantPrototype.render = originalAssistantRender;
 	};

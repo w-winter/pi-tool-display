@@ -201,11 +201,10 @@ function buildInspectorSettings(
 			],
 			inspectorOptions: [
 				"individual: one row per tool call",
-				"aggregate: one ledger per run; Ctrl+O shows each call as its collapsed row",
+				"aggregate: one ledger per run; Ctrl+O shows every call in full, as individual does",
 			],
 			inspectorAdvanced: [
 				"While a run is in progress, the ledger shows the current call and how long it has been running.",
-				"Switch back to individual to see full tool output with Ctrl+O.",
 				"Selections are saved automatically and apply immediately.",
 			],
 			inspectorPath: configPath,

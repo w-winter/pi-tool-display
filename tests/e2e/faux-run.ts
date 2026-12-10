@@ -17,7 +17,8 @@ export default function (pi: ExtensionAPI): void {
 			[
 				fauxText("Now listing files."),
 				fauxToolCall("read", { path: "missing.md" }),
-				fauxToolCall("bash", { command: "ls" }),
+				// Too long for one 140-column row, so a collapsed row cuts it before END_OF_COMMAND.
+				fauxToolCall("bash", { command: `ls # ${"padding ".repeat(20)}END_OF_COMMAND` }),
 			],
 			{ stopReason: "toolUse" },
 		),

@@ -303,7 +303,7 @@ Set **Tool call layout** to `aggregate` in `/tool-display` to fold each run's to
 
 The first line counts the run's tool calls and the assistant turns that made them, then each tool, then any failed calls and any calls cancelled because the run stopped first. While the run is in progress, the mark is `●` and the second line shows the current call and how long it has been running. Once the run finishes, the second line becomes a receipt with the run's duration, tokens in and out, cache reads, and the local time it finished. Tokens in counts fresh input, including tokens written to the prompt cache. Each receipt item has its own **Run receipt** setting. With all four off, a finished ledger takes one line.
 
-The ledger covers every top-level tool call, including MCP tools, native codemode, and tools from other extensions. Calls that a codemode script makes stay inside the script's row. Press `Ctrl+O` to show each call as the individual layout draws it collapsed, in place among the assistant's messages. For full tool output, switch back to the individual layout and press `Ctrl+O` there.
+The ledger covers every top-level tool call, including MCP tools, native codemode, and tools from other extensions. Calls that a codemode script makes stay inside the script's row. Press `Ctrl+O` to replace the ledgers with every call's full arguments and output, in place among the assistant's messages, as the individual layout shows them.
 
 The assistant's messages between tool calls stay visible. Turn on **Fold in-between messages** to hide each assistant message that made tool calls, thinking label included, while the ledger is shown, so a finished run shows only its ledger and final answer. Layout changes apply to the whole transcript as soon as you make them.
 

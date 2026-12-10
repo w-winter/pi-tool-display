@@ -105,9 +105,10 @@ toggle_layout aggregate
 capture_when '✓ Tools' reaggregated
 reject reaggregated 'sleep 3|Release checklist'
 
-# 4. Ctrl+O shows every call as its collapsed row; the ledger disappears.
+# 4. Ctrl+O shows every call in full, as the individual layout does; the ledger disappears.
 tmux send-keys -t "$TMUX_SESSION" C-o
 capture_when 'sleep 3; echo slept' expanded
+expect expanded 'END_OF_COMMAND'
 expect expanded 'notes\.md'
 expect expanded 'Release checklist'
 expect expanded 'missing\.md'
