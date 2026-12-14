@@ -13,7 +13,10 @@ import { pluralize, shortenPath } from "./render-utils.js";
 import { getTextField } from "./tool-metadata.js";
 import type { AggregateReceiptConfig, ToolDisplayConfig } from "./types.js";
 
-type AggregateConfig = Pick<ToolDisplayConfig, "toolCallLayout" | "aggregateFoldMessages" | "aggregateReceipt">;
+type AggregateConfig = Pick<
+	ToolDisplayConfig,
+	"toolCallLayout" | "aggregateFoldMessages" | "aggregateShowDiffs" | "aggregateReceipt"
+>;
 type LedgerTheme = Pick<Theme, "fg" | "bg" | "bold">;
 type SessionUi = Pick<ExtensionContext["ui"], "theme" | "getToolsExpanded">;
 
@@ -26,6 +29,7 @@ interface SessionContext {
 /** The ToolExecutionComponent members this module reads or wraps. Most are private in Pi's typings. */
 interface ToolRow {
 	toolCallId: string;
+	toolName: string;
 	outputPad: number;
 	render(width: number): readonly string[];
 }
@@ -36,6 +40,8 @@ interface AssistantRow {
 }
 
 const NO_LINES: readonly string[] = [];
+/** Tools whose rows show a diff and stay visible when `aggregateShowDiffs` is on. */
+const DIFF_TOOL_NAMES: ReadonlySet<string> = new Set(["edit", "write"]);
 const TARGET_KEYS = ["path", "file_path", "command", "cmd", "pattern", "query", "url", "code"] as const;
 const PATH_KEYS: ReadonlySet<string> = new Set(["path", "file_path"]);
 
@@ -65,13 +71,17 @@ export function registerAggregateDisplay(
 		const config = getConfig();
 		if (config.toolCallLayout === "individual" || ui.getToolsExpanded()) return originalRender.call(this, width);
 		const placement = ledger.placementOf(this.toolCallId);
+		const showRow = config.aggregateShowDiffs && DIFF_TOOL_NAMES.has(this.toolName);
 		switch (placement.kind) {
 			case "outside":
 				return originalRender.call(this, width);
 			case "hidden":
-				return NO_LINES;
-			case "ledger":
-				return renderLedger(placement.run, config.aggregateReceipt, ui.theme, this.outputPad, width, Date.now());
+				return showRow ? originalRender.call(this, width) : NO_LINES;
+			case "ledger": {
+				const ledgerLines = renderLedger(placement.run, config.aggregateReceipt, ui.theme, this.outputPad, width, Date.now());
+				// The diff comes first so that the ledger stays directly above the run's final answer.
+				return showRow ? [...originalRender.call(this, width), ...ledgerLines] : ledgerLines;
+			}
 		}
 	};
 

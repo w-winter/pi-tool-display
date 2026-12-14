@@ -254,6 +254,7 @@ export function normalizeToolDisplayConfig(raw: unknown): ToolDisplayConfig {
 		),
 		toolCallLayout,
 		aggregateFoldMessages: toBoolean(source.aggregateFoldMessages, DEFAULT_TOOL_DISPLAY_CONFIG.aggregateFoldMessages),
+		aggregateShowDiffs: toBoolean(source.aggregateShowDiffs, DEFAULT_TOOL_DISPLAY_CONFIG.aggregateShowDiffs),
 		aggregateReceipt: {
 			duration: toBoolean(receipt.duration, receiptDefaults.duration),
 			tokens: toBoolean(receipt.tokens, receiptDefaults.tokens),

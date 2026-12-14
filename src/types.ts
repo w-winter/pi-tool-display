@@ -78,6 +78,8 @@ export interface ToolDisplayConfig {
 	toolCallLayout: ToolCallLayout;
 	/** In aggregate layout, hide assistant messages that made tool calls while tool output is collapsed. */
 	aggregateFoldMessages: boolean;
+	/** In aggregate layout, keep `edit` and `write` rows and their diffs visible; the ledger still counts them. */
+	aggregateShowDiffs: boolean;
 	aggregateReceipt: AggregateReceiptConfig;
 }
 
@@ -111,6 +113,7 @@ export const DEFAULT_TOOL_DISPLAY_CONFIG: ToolDisplayConfig = {
 	showRtkCompactionHints: false,
 	toolCallLayout: "individual",
 	aggregateFoldMessages: false,
+	aggregateShowDiffs: true,
 	aggregateReceipt: {
 		duration: true,
 		tokens: true,

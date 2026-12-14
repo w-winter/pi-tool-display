@@ -228,6 +228,24 @@ function buildInspectorSettings(
 			inspectorPath: configPath,
 			searchTerms: ["aggregate", "fold", "narration", "assistant", "messages", "thinking"],
 		},
+		{
+			id: "aggregateShowDiffs",
+			label: "Show diffs",
+			currentValue: toOnOff(config.aggregateShowDiffs),
+			values: ["on", "off"],
+			inspectorTitle: "Show Diffs",
+			inspectorSummary: [
+				"In aggregate layout, keeps each edit and write call visible with its diff, as the individual layout shows it collapsed.",
+				"The ledger still counts these calls, and Edit diff layout and the diff line limit still apply.",
+			],
+			inspectorOptions: [
+				"on: show edit and write calls with their diffs",
+				"off: fold edit and write calls into the ledger like other calls",
+			],
+			inspectorAdvanced: ["The individual layout always shows diffs."],
+			inspectorPath: configPath,
+			searchTerms: ["aggregate", "diff", "edit", "write", "changes"],
+		},
 		...RECEIPT_ITEMS.map(
 			({ key, label, example }): InspectorSettingItem => ({
 				id: `aggregateReceipt.${key}`,
@@ -405,6 +423,7 @@ function applyPreset(preset: ToolDisplayPreset, current: ToolDisplayConfig): Too
 		...getToolDisplayPresetConfig(preset),
 		toolCallLayout: current.toolCallLayout,
 		aggregateFoldMessages: current.aggregateFoldMessages,
+		aggregateShowDiffs: current.aggregateShowDiffs,
 		aggregateReceipt: { ...current.aggregateReceipt },
 	};
 }
@@ -428,6 +447,11 @@ function applySetting(config: ToolDisplayConfig, id: string, value: string): Too
 			return {
 				...config,
 				aggregateFoldMessages: value === "on",
+			};
+		case "aggregateShowDiffs":
+			return {
+				...config,
+				aggregateShowDiffs: value === "on",
 			};
 		case "enableNativeUserMessageBox":
 			return {

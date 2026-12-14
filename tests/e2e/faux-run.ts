@@ -19,6 +19,8 @@ export default function (pi: ExtensionAPI): void {
 				fauxToolCall("read", { path: "missing.md" }),
 				// Too long for one 140-column row, so a collapsed row cuts it before END_OF_COMMAND.
 				fauxToolCall("bash", { command: `ls # ${"padding ".repeat(20)}END_OF_COMMAND` }),
+				// The run's latest call, so its row draws both the diff and the ledger.
+				fauxToolCall("edit", { path: "todo.md", edits: [{ oldText: "Ship v1", newText: "Ship v2" }] }),
 			],
 			{ stopReason: "toolUse" },
 		),

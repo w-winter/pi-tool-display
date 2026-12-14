@@ -24,10 +24,12 @@ trap cleanup EXIT
 
 printf '{ "tuiMode": "fullscreen", "quietStartup": true }\n' > "$AGENT/settings.json"
 printf 'Release checklist\n' > "$REPO/notes.md"
+printf 'Ship v1\n' > "$REPO/todo.md"
 
+# Arguments: aggregateFoldMessages, then any extra JSON members (aggregateShowDiffs is left at its default otherwise).
 write_config() {
 	# Preview modes make hidden rows detectable: their output would otherwise appear on screen.
-	printf '{ "toolCallLayout": "aggregate", "aggregateFoldMessages": %s, "readOutputMode": "preview", "bashOutputMode": "preview" }\n' "$1" \
+	printf '{ "toolCallLayout": "aggregate", "aggregateFoldMessages": %s, "readOutputMode": "preview", "bashOutputMode": "preview"%s }\n' "$1" "${2:-}" \
 		> "$AGENT/extensions/pi-tool-display/config.json"
 }
 
@@ -72,18 +74,20 @@ expect live '● Tools \(2 calls · 1 turn\) · read ×1 · bash ×1'
 expect live 'Checking the workspace first\.'
 reject live 'Release checklist'
 
-# 2. Settled run: counts, failure, and receipt; in-between messages stay visible.
+# 2. Settled run: counts, failure, and receipt; in-between messages and the edit's diff stay visible.
 capture_when 'All done after two tool turns\.' settled
 capture_when '✓ Tools' settled
-expect settled '✓ Tools \(4 calls · 2 turns\) · read ×2 · bash ×2 · 1 failed'
+expect settled '✓ Tools \(5 calls · 2 turns\) · read ×2 · bash ×2 · edit ×1 · 1 failed'
+expect settled 'Ship v2'
 expect settled 'took [0-9]+s · tok ↑[0-9.]+k? ↓[0-9.]+k? · cache read [0-9.]+k? · at [0-9]{4}-[0-9]{2}-[0-9]{2} '
 expect settled 'Now listing files\.'
 reject settled 'sleep 3|notes\.md|slept|Release checklist'
 [ "$(grep -c 'Tools (' "$OUT/settled.txt")" -eq 1 ] || { echo "FAIL [settled]: expected exactly one ledger" >&2; exit 1; }
 line_of() { grep -n -m 1 -- "$2" "$OUT/$1.txt" | cut -d: -f1; }
-[ "$(line_of settled 'Now listing files.')" -lt "$(line_of settled '✓ Tools')" ] &&
+[ "$(line_of settled 'Now listing files.')" -lt "$(line_of settled 'Ship v2')" ] &&
+	[ "$(line_of settled 'Ship v2')" -lt "$(line_of settled '✓ Tools')" ] &&
 	[ "$(line_of settled '✓ Tools')" -lt "$(line_of settled 'All done after')" ] ||
-	{ echo "FAIL [settled]: ledger is not between the last in-between message and the final answer" >&2; exit 1; }
+	{ echo "FAIL [settled]: expected message, then diff, then ledger, then final answer" >&2; exit 1; }
 
 # 3. Switching layout in /tool-display applies to the existing transcript without /reload.
 toggle_layout() {
@@ -115,13 +119,14 @@ expect expanded 'missing\.md'
 reject expanded 'Tools \('
 tmux kill-session -t "$TMUX_SESSION"
 
-# 5. Resumed session with folding on: the ledger is rebuilt from history and the in-between messages are hidden.
+# 5. Resumed session with folding on and diffs off: the ledger is rebuilt from history, and the
+# in-between messages and the diff are hidden.
 SESSION_FILE="$(find "$WORK/sessions" -name '*.jsonl' | head -n 1)"
-write_config true
+write_config true ', "aggregateShowDiffs": false'
 start_pi --session "$SESSION_FILE"
 capture_when '✓ Tools' resumed
-expect resumed '✓ Tools \(4 calls · 2 turns\) · read ×2 · bash ×2 · 1 failed'
+expect resumed '✓ Tools \(5 calls · 2 turns\) · read ×2 · bash ×2 · edit ×1 · 1 failed'
 expect resumed 'All done after two tool turns\.'
-reject resumed 'Checking the workspace first\.|Now listing files\.'
+reject resumed 'Checking the workspace first\.|Now listing files\.|Ship v2'
 
 echo "PASS: aggregate layout end-to-end check. Screens saved in $OUT"

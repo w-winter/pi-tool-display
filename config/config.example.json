@@ -39,6 +39,7 @@
   "showRtkCompactionHints": false,
   "toolCallLayout": "individual",
   "aggregateFoldMessages": false,
+  "aggregateShowDiffs": true,
   "aggregateReceipt": {
     "duration": true,
     "tokens": true,
