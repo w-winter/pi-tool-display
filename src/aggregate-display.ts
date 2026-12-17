@@ -5,12 +5,15 @@ import {
 	type ExtensionContext,
 	type Theme,
 } from "@earendil-works/pi-coding-agent";
-import { Box, truncateToWidth } from "@earendil-works/pi-tui";
+import { Box, truncateToWidth, type TUI } from "@earendil-works/pi-tui";
+import { Type } from "typebox";
+import { Check } from "typebox/value";
 import { RunLedger, type Run, type RunCall } from "./aggregate-runs.js";
 import { formatElapsed } from "./bash-display.js";
 import { registerCleanup } from "./disposable.js";
 import { pluralize, shortenPath } from "./render-utils.js";
 import { getTextField } from "./tool-metadata.js";
+import type { DiffToolDefinitionLookup } from "./tool-overrides.js";
 import type { AggregateReceiptConfig, ToolDisplayConfig } from "./types.js";
 
 type AggregateConfig = Pick<
@@ -31,6 +34,10 @@ interface ToolRow {
 	toolCallId: string;
 	toolName: string;
 	outputPad: number;
+	ui: TUI;
+	cwd: string;
+	/** Absent until the call reports its first result. */
+	result?: { details?: unknown };
 	render(width: number): readonly string[];
 }
 
@@ -42,17 +49,41 @@ interface AssistantRow {
 const NO_LINES: readonly string[] = [];
 /** Tools whose rows show a diff and stay visible when `aggregateShowDiffs` is on. */
 const DIFF_TOOL_NAMES: ReadonlySet<string> = new Set(["edit", "write"]);
+const CellDetailsSchema = Type.Object({ traces: Type.Array(Type.Unknown()) });
+/**
+ * A finished `edit` or `write` made inside a pi-codex-conversion code cell. Pi runs the call under its
+ * last `nativeCallIds` entry. When pi-codex-conversion saves a session it marks traces whose result
+ * it trimmed as `preview: true`; those lack the diff, so they do not match.
+ */
+const NestedDiffTraceSchema = Type.Object({
+	id: Type.String(),
+	name: Type.Union([Type.Literal("edit"), Type.Literal("write")]),
+	status: Type.Literal("done"),
+	input: Type.Record(Type.String(), Type.Unknown()),
+	nativeCallIds: Type.Array(Type.String(), { minItems: 1 }),
+	result: Type.Object({
+		content: Type.Array(Type.Union([
+			Type.Object({ type: Type.Literal("text"), text: Type.String() }),
+			Type.Object({ type: Type.Literal("image"), data: Type.String(), mimeType: Type.String() }),
+		])),
+		details: Type.Optional(Type.Unknown()),
+	}),
+	preview: Type.Optional(Type.Literal(false)),
+});
 const TARGET_KEYS = ["path", "file_path", "command", "cmd", "pattern", "query", "url", "code"] as const;
 const PATH_KEYS: ReadonlySet<string> = new Set(["path", "file_path"]);
 
 /**
  * In aggregate layout, draw each run's top-level tool calls as one ledger at the run's latest call
- * and hide the other rows. Ctrl+O shows every row as the individual layout does instead. Optionally
- * hides assistant messages that made tool calls while the ledger is shown.
+ * and hide the other rows. With `aggregateShowDiffs`, `edit` and `write` rows, and the `edit` and
+ * `write` calls made inside code cells, still show their diffs. Ctrl+O shows every row as the
+ * individual layout does instead. Optionally hides assistant messages that made tool calls while the
+ * ledger is shown.
  */
 export function registerAggregateDisplay(
 	pi: Pick<ExtensionAPI, "on">,
 	getConfig: () => AggregateConfig,
+	diffToolDefinition: DiffToolDefinitionLookup,
 ): void {
 	// ponytail: wraps private TUI rows until Pi lets extensions group transcript rows.
 	const rawToolPrototype: unknown = ToolExecutionComponent.prototype;
@@ -64,23 +95,55 @@ export function registerAggregateDisplay(
 	const originalRender = toolPrototype.render;
 	const originalAssistantRender = assistantPrototype.render;
 	const ledger = new RunLedger();
+	// Rows for a cell's nested calls are built once, so each diff is rendered once rather than every frame.
+	const nestedRows = new WeakMap<ToolRow, Map<string, ToolExecutionComponent>>();
 	let ui: SessionUi | undefined;
+
+	/** Collapsed Pi rows for the finished nested `edit` and `write` calls in a code cell's result. */
+	const nestedDiffRows = (row: ToolRow): ToolExecutionComponent[] => {
+		const details = row.result?.details;
+		if (!Check(CellDetailsSchema, details)) return [];
+		const cached = nestedRows.get(row) ?? new Map<string, ToolExecutionComponent>();
+		nestedRows.set(row, cached);
+		const rows: ToolExecutionComponent[] = [];
+		for (const trace of details.traces) {
+			if (!Check(NestedDiffTraceSchema, trace)) continue;
+			let component = cached.get(trace.id);
+			if (!component) {
+				const definition = diffToolDefinition(trace.name);
+				if (!definition) continue;
+				// The write renderer finds the file's earlier content under the ID Pi ran the call with.
+				const callId = trace.nativeCallIds[trace.nativeCallIds.length - 1];
+				component = new ToolExecutionComponent(
+					trace.name, callId, trace.input, { showImages: false, outputPad: row.outputPad }, definition, row.ui, row.cwd,
+				);
+				component.updateResult({ content: trace.result.content, details: trace.result.details, isError: false });
+				cached.set(trace.id, component);
+			}
+			rows.push(component);
+		}
+		return rows;
+	};
+
+	const diffLines = (row: ToolRow, width: number): readonly string[] =>
+		DIFF_TOOL_NAMES.has(row.toolName)
+			? originalRender.call(row, width)
+			: nestedDiffRows(row).flatMap((component) => component.render(width));
 
 	const render: ToolRow["render"] = function (width) {
 		if (!ui) return originalRender.call(this, width);
 		const config = getConfig();
 		if (config.toolCallLayout === "individual" || ui.getToolsExpanded()) return originalRender.call(this, width);
 		const placement = ledger.placementOf(this.toolCallId);
-		const showRow = config.aggregateShowDiffs && DIFF_TOOL_NAMES.has(this.toolName);
 		switch (placement.kind) {
 			case "outside":
 				return originalRender.call(this, width);
 			case "hidden":
-				return showRow ? originalRender.call(this, width) : NO_LINES;
+				return config.aggregateShowDiffs ? diffLines(this, width) : NO_LINES;
 			case "ledger": {
 				const ledgerLines = renderLedger(placement.run, config.aggregateReceipt, ui.theme, this.outputPad, width, Date.now());
-				// The diff comes first so that the ledger stays directly above the run's final answer.
-				return showRow ? [...originalRender.call(this, width), ...ledgerLines] : ledgerLines;
+				// Diffs come first so that the ledger stays directly above the run's final answer.
+				return config.aggregateShowDiffs ? [...diffLines(this, width), ...ledgerLines] : ledgerLines;
 			}
 		}
 	};

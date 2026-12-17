@@ -163,7 +163,7 @@ A starter template is included at `config/config.example.json`.
 | `showRtkCompactionHints` | boolean | `false` | Show RTK compaction hints when RTK metadata exists |
 | `toolCallLayout` | string | `"individual"` | `individual` gives each tool call its own row; `aggregate` folds each run's calls into one ledger (see [Aggregate layout](#aggregate-layout)) |
 | `aggregateFoldMessages` | boolean | `false` | In aggregate layout, hide assistant messages that made tool calls while the ledger is shown |
-| `aggregateShowDiffs` | boolean | `true` | In aggregate layout, keep `edit` and `write` calls visible with their diffs; the ledger still counts them |
+| `aggregateShowDiffs` | boolean | `true` | In aggregate layout, keep `edit` and `write` calls visible with their diffs, including those made inside pi-codex-conversion code cells; the ledger still counts them |
 | `aggregateReceipt` | object | all `true` | Receipt items under a finished run's ledger: `duration`, `tokens`, `cacheReads`, `localTime` |
 
 ### Tool ownership
@@ -305,7 +305,7 @@ Set **Tool call layout** to `aggregate` in `/tool-display` to fold each run's to
 
 The first line counts the run's tool calls and the assistant turns that made them, then each tool, then any failed calls and any calls cancelled because the run stopped first. While the run is in progress, the mark is `●` and the second line shows the current call and how long it has been running. Once the run finishes, the second line becomes a receipt with the run's duration, tokens in and out, cache reads, and the local time it finished. Tokens in counts fresh input, including tokens written to the prompt cache. Each receipt item has its own **Run receipt** setting. With all four off, a finished ledger takes one line.
 
-The ledger covers every top-level tool call, including MCP tools, native codemode, and tools from other extensions. Calls that a codemode script makes stay inside the script's row. `edit` and `write` calls stay visible with their diffs, drawn as the individual layout draws them collapsed, and the ledger still counts them. Turn off **Show diffs** to fold them in too. Press `Ctrl+O` to replace the ledgers with every call's full arguments and output, in place among the assistant's messages, as the individual layout shows them.
+The ledger covers every top-level tool call, including MCP tools, native codemode, and tools from other extensions. Calls that a codemode script makes stay inside the script's row. `edit` and `write` calls stay visible with their diffs, drawn as the individual layout draws them collapsed, and the ledger still counts them. The same goes for `edit` and `write` calls made inside a [pi-codex-conversion](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/packages/pi-codex-conversion) code cell, which appear where the cell would be. Their diffs show only until the session is reloaded or resumed, because pi-codex-conversion saves nested calls without their results. Turn off **Show diffs** to fold all of them in. Press `Ctrl+O` to replace the ledgers with every call's full arguments and output, in place among the assistant's messages, as the individual layout shows them.
 
 The assistant's messages between tool calls stay visible. Turn on **Fold in-between messages** to hide each assistant message that made tool calls, thinking label included, while the ledger is shown, so a finished run shows only its ledger and final answer. Layout changes apply to the whole transcript as soon as you make them.
 
@@ -426,7 +426,7 @@ pi-tool-display/
     ├── tool-ui-utils.test.ts        # Utility tests for user message and diff helpers
     └── e2e/
         ├── aggregate-layout.e2e.sh  # Drives Pi in tmux and checks the aggregate layout on screen
-        └── faux-run.ts              # Scripted model used by the end-to-end check
+        └── faux-run.ts              # Scripted model and stand-in code cell used by the end-to-end check
 ```
 
 ## Development

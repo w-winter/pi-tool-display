@@ -85,9 +85,9 @@ export default function toolDisplayExtension(pi: ExtensionAPI): void {
     }
   };
 
-  registerToolDisplayOverrides(pi, getEffectiveConfig);
+  const diffToolDefinition = registerToolDisplayOverrides(pi, getEffectiveConfig);
   registerCodemodeDisplay(pi, getConfig);
-  registerAggregateDisplay(pi, getConfig);
+  registerAggregateDisplay(pi, getConfig, diffToolDefinition);
   registerNativeUserMessageBox(pi, getConfig);
   registerThinkingLabeling(pi);
 

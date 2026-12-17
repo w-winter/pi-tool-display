@@ -25,6 +25,7 @@ trap cleanup EXIT
 printf '{ "tuiMode": "fullscreen", "quietStartup": true }\n' > "$AGENT/settings.json"
 printf 'Release checklist\n' > "$REPO/notes.md"
 printf 'Ship v1\n' > "$REPO/todo.md"
+printf 'Draft plan\n' > "$REPO/plan.md"
 
 # Arguments: aggregateFoldMessages, then any extra JSON members (aggregateShowDiffs is left at its default otherwise).
 write_config() {
@@ -67,27 +68,31 @@ reject() {
 }
 
 # 1. Live run: one ledger at the latest call, showing the running bash call and its elapsed time ticking.
+# The edit made inside the finished cell already shows its diff.
 write_config false
 start_pi "Check the workspace"
 capture_when '↳ bash sleep 3; echo slept · 2s' live
-expect live '● Tools \(2 calls · 1 turn\) · read ×1 · bash ×1'
+expect live '● Tools \(3 calls · 1 turn\) · exec ×1 · read ×1 · bash ×1'
 expect live 'Checking the workspace first\.'
+expect live 'Final plan'
 reject live 'Release checklist'
 
-# 2. Settled run: counts, failure, and receipt; in-between messages and the edit's diff stay visible.
+# 2. Settled run: counts, failure, and receipt; in-between messages and both diffs stay visible.
 capture_when 'All done after two tool turns\.' settled
 capture_when '✓ Tools' settled
-expect settled '✓ Tools \(5 calls · 2 turns\) · read ×2 · bash ×2 · edit ×1 · 1 failed'
+expect settled '✓ Tools \(6 calls · 2 turns\) · exec ×1 · read ×2 · bash ×2 · edit ×1 · 1 failed'
 expect settled 'Ship v2'
 expect settled 'took [0-9]+s · tok ↑[0-9.]+k? ↓[0-9.]+k? · cache read [0-9.]+k? · at [0-9]{4}-[0-9]{2}-[0-9]{2} '
 expect settled 'Now listing files\.'
 reject settled 'sleep 3|notes\.md|slept|Release checklist'
 [ "$(grep -c 'Tools (' "$OUT/settled.txt")" -eq 1 ] || { echo "FAIL [settled]: expected exactly one ledger" >&2; exit 1; }
 line_of() { grep -n -m 1 -- "$2" "$OUT/$1.txt" | cut -d: -f1; }
-[ "$(line_of settled 'Now listing files.')" -lt "$(line_of settled 'Ship v2')" ] &&
+[ "$(line_of settled 'Checking the workspace first.')" -lt "$(line_of settled 'Final plan')" ] &&
+	[ "$(line_of settled 'Final plan')" -lt "$(line_of settled 'Now listing files.')" ] &&
+	[ "$(line_of settled 'Now listing files.')" -lt "$(line_of settled 'Ship v2')" ] &&
 	[ "$(line_of settled 'Ship v2')" -lt "$(line_of settled '✓ Tools')" ] &&
 	[ "$(line_of settled '✓ Tools')" -lt "$(line_of settled 'All done after')" ] ||
-	{ echo "FAIL [settled]: expected message, then diff, then ledger, then final answer" >&2; exit 1; }
+	{ echo "FAIL [settled]: expected each message, then its diff, then the ledger, then the final answer" >&2; exit 1; }
 
 # 3. Switching layout in /tool-display applies to the existing transcript without /reload.
 toggle_layout() {
@@ -125,8 +130,17 @@ SESSION_FILE="$(find "$WORK/sessions" -name '*.jsonl' | head -n 1)"
 write_config true ', "aggregateShowDiffs": false'
 start_pi --session "$SESSION_FILE"
 capture_when '✓ Tools' resumed
-expect resumed '✓ Tools \(5 calls · 2 turns\) · read ×2 · bash ×2 · edit ×1 · 1 failed'
+expect resumed '✓ Tools \(6 calls · 2 turns\) · exec ×1 · read ×2 · bash ×2 · edit ×1 · 1 failed'
 expect resumed 'All done after two tool turns\.'
-reject resumed 'Checking the workspace first\.|Now listing files\.|Ship v2'
+reject resumed 'Checking the workspace first\.|Now listing files\.|Ship v2|Final plan'
+tmux kill-session -t "$TMUX_SESSION"
+
+# 6. Resumed session with diffs on: the top-level edit's diff returns, but the cell's edit has no
+# diff in the saved session, so nothing is drawn for it.
+write_config false
+start_pi --session "$SESSION_FILE"
+capture_when '✓ Tools' resumed-diffs
+expect resumed-diffs 'Ship v2'
+reject resumed-diffs 'Final plan|plan\.md'
 
 echo "PASS: aggregate layout end-to-end check. Screens saved in $OUT"

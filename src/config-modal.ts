@@ -236,13 +236,17 @@ function buildInspectorSettings(
 			inspectorTitle: "Show Diffs",
 			inspectorSummary: [
 				"In aggregate layout, keeps each edit and write call visible with its diff, as the individual layout shows it collapsed.",
+				"This includes edit and write calls made inside pi-codex-conversion code cells, until the session is reloaded or resumed.",
 				"The ledger still counts these calls, and Edit diff layout and the diff line limit still apply.",
 			],
 			inspectorOptions: [
 				"on: show edit and write calls with their diffs",
 				"off: fold edit and write calls into the ledger like other calls",
 			],
-			inspectorAdvanced: ["The individual layout always shows diffs."],
+			inspectorAdvanced: [
+				"The individual layout always shows diffs.",
+				"pi-codex-conversion saves nested calls without their results, so diffs from code cells are gone after a reload or resume.",
+			],
 			inspectorPath: configPath,
 			searchTerms: ["aggregate", "diff", "edit", "write", "changes"],
 		},

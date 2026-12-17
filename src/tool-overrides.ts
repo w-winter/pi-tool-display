@@ -203,9 +203,16 @@ type PiWithRegisterToolInterception = ExtensionAPI & {
 const decoratedToolDescriptors = new WeakMap<RuntimeToolDefinition, ToolPropertyDescriptorSnapshot>();
 const decoratedTools = new Set<RuntimeToolDefinition>();
 
-function registerRuntimeTool(pi: ExtensionAPI, tool: RuntimeToolDefinition): void {
-  pi.registerTool(tool as unknown as ToolDefinition);
+function registerRuntimeTool(pi: ExtensionAPI, tool: RuntimeToolDefinition): ToolDefinition {
+  // SAFETY: RuntimeToolDefinition declares the fields Pi reads from a ToolDefinition, with looser renderer parameter types.
+  // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- the looser renderer signatures do not overlap ToolDefinition's.
+  const definition = tool as unknown as ToolDefinition;
+  pi.registerTool(definition);
+  return definition;
 }
+
+/** Returns this extension's registered `edit` or `write` definition, or undefined when it does not own that tool. */
+export type DiffToolDefinitionLookup = (toolName: string) => ToolDefinition | undefined;
 
 function captureToolPropertyDescriptors(
   tool: RuntimeToolDefinition,
@@ -1579,7 +1586,7 @@ function tryGetAllTools(pi: ExtensionAPI, debugMessage: string): unknown[] | und
 export function registerToolDisplayOverrides(
   pi: ExtensionAPI,
   getConfig: ConfigGetter,
-): void {
+): DiffToolDefinitionLookup {
   clearBuiltInToolCache();
   const toolDisplayApi = installToolDisplayApi(getConfig);
   registerCleanup(() => {
@@ -1614,6 +1621,11 @@ export function registerToolDisplayOverrides(
     }
 
     return false;
+  };
+
+  const diffToolDefinitions = new Map<string, ToolDefinition>();
+  const registerDiffTool = (tool: RuntimeToolDefinition & { name: string }): void => {
+    diffToolDefinitions.set(tool.name, registerRuntimeTool(pi, tool));
   };
 
   const registerIfOwned = (
@@ -1736,7 +1748,7 @@ export function registerToolDisplayOverrides(
   });
 
   registerIfOwned("edit", () => {
-    registerRuntimeTool(pi, {
+    registerDiffTool({
       name: "edit",
     label: "edit",
     description: bootstrapTools.edit.description,
@@ -1763,7 +1775,7 @@ export function registerToolDisplayOverrides(
   });
 
   registerIfOwned("write", () => {
-    registerRuntimeTool(pi, {
+    registerDiffTool({
       name: "write",
     label: "write",
     description: bootstrapTools.write.description,
@@ -2129,4 +2141,6 @@ export function registerToolDisplayOverrides(
     registerMcpToolOverrides();
     scheduleMcpToolOverrideDiscovery();
   });
+
+  return (toolName) => diffToolDefinitions.get(toolName);
 }
