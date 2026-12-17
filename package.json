@@ -59,7 +59,7 @@
   },
   "homepage": "https://github.com/MasuRii/pi-tool-display#readme",
   "engines": {
-    "node": ">=20"
+    "node": ">=20 <26 || >=26.15.1"
   },
   "publishConfig": {
     "access": "public"
